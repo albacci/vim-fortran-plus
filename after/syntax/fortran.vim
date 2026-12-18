@@ -2,20 +2,19 @@
 " Maintainer: Alberto Luigi Bacci
 " License:    MIT
 
-if exists('b:fortran_plus_loaded')
-  finish
-endif
-let b:fortran_plus_loaded = 1
+" No 'already loaded' guard here: Vim clears all syntax items whenever the
+" syntax is reloaded (:syntax enable, :e, :set syntax=...), so this file must
+" run again every time to redefine them.
 
 " Fortran is case insensitive (the standard syntax file sets this too).
 syntax case ignore
 
 call fortranplus#Refresh()
 
-" Keep the list of functions up to date when the file is saved.
+" Keep the list of functions (and the tags file, if any) up to date on save.
 augroup fortran_plus_buffer
   autocmd! * <buffer>
-  autocmd BufWritePost <buffer> call fortranplus#Refresh()
+  autocmd BufWritePost <buffer> call fortranplus#Refresh() | call fortranplus#AutoTags()
 augroup END
 
 " Own group, linked to Function by default: recolor it with

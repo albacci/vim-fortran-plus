@@ -45,11 +45,11 @@ that belong to Fortran source files (other languages are ignored).
 If there is no tags file, or ctags is not installed, nothing breaks: only
 the functions of the current buffer are highlighted.
 
-Create or update the tags file with |:FortranPlusTags|, or keep it updated
-automatically, e.g.: >
-    autocmd BufWritePost *.f90 silent! !ctags -R --languages=Fortran .
-<
-or with the vim-gutentags plugin.
+Create the tags file once per project with |:FortranPlusTags|. After that
+it is regenerated automatically on every save (see |g:fortran_plus_autotags|):
+ctags runs in the background, in the directory of the tags file, and the
+highlighting is refreshed when it finishes. Projects without a tags file are
+left alone, so no tags file is ever created in unexpected places.
 
 ==============================================================================
 3. OPTIONS                                             *fortran-plus-options*
@@ -65,9 +65,14 @@ g:fortran_plus_use_tags     (default: 1)
     Also highlight the Fortran functions listed in the tags file. Set to 0
     to use only the current buffer (e.g. if ctags is not available).
 
+                                                     *g:fortran_plus_autotags*
+g:fortran_plus_autotags     (default: 1)
+    Regenerate the tags file on save, if one is already in use.
+    Set to 0 to update it only with |:FortranPlusTags|.
+
                                                     *g:fortran_plus_ctags_cmd*
 g:fortran_plus_ctags_cmd    (default: 'ctags -R --languages=Fortran .')
-    Command run by |:FortranPlusTags|.
+    Command run by |:FortranPlusTags| and by the automatic update.
 
 ==============================================================================
 4. COMMANDS                                           *fortran-plus-commands*
@@ -93,6 +98,5 @@ fortranPlusFunc     User-defined functions. Linked to |hl-Function| by
 
 - Highlighting is by name: a variable with the same name as a function would
   be colored too (rare in practice).
-- Functions read from the tags file are as current as the tags file itself.
 
  vim:tw=78:ts=8:ft=help:norl:

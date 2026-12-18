@@ -86,5 +86,47 @@ function! fortranplus#MakeTags() abort
   echomsg 'fortran-plus: tags generated in ' . getcwd()
 endfunction
 
+" Called on save: if a tags file is already in use, regenerate it in its own
+" directory, in the background when possible, then refresh the highlighting.
+" Does nothing when there is no tags file, so it never creates tags files in
+" unexpected places (run :FortranPlusTags once to opt in for a project).
+function! fortranplus#AutoTags() abort
+  if !s:Opt('fortran_plus_use_tags', 1) || !s:Opt('fortran_plus_autotags', 1)
+    return
+  endif
+  let files = tagfiles()
+  if empty(files)
+    return
+  endif
+  let dir = fnamemodify(files[0], ':p:h')
+  let cmd = s:Opt('fortran_plus_ctags_cmd', 'ctags -R --languages=Fortran .')
+  let buf = bufnr('%')
+  if exists('*job_start')
+    if exists('s:job') && job_status(s:job) ==# 'run'
+      return                      " a previous run is still going
+    endif
+    let s:job = job_start(cmd, {
+          \ 'cwd': dir,
+          \ 'in_io': 'null', 'out_io': 'null', 'err_io': 'null',
+          \ 'exit_cb': {j, status -> s:AfterTags(buf, status)}})
+  else
+    " No job support: run synchronously from the tags directory.
+    let save_cwd = getcwd()
+    try
+      execute 'lcd' fnameescape(dir)
+      call system(cmd)
+    finally
+      execute 'lcd' fnameescape(save_cwd)
+    endtry
+    call s:AfterTags(buf, v:shell_error)
+  endif
+endfunction
+
+function! s:AfterTags(buf, status) abort
+  if a:status == 0 && bufnr('%') == a:buf
+    call fortranplus#Refresh()
+  endif
+endfunction
+
 let &cpo = s:save_cpo
 unlet s:save_cpo
