@@ -21,13 +21,45 @@ function! s:Opt(name, default) abort
   return get(b:, a:name, get(g:, a:name, a:default))
 endfunction
 
-" Return the (lowercase) names of all functions defined in buffer {bufnr}.
+" ctags command. The default also tags the functions declared in interface
+" blocks (--kinds-Fortran=+P, Universal Ctags). If that option is not
+" supported (e.g. Exuberant Ctags), fall back to the plain command.
+let s:ctags_full  = 'ctags -R --languages=Fortran --kinds-Fortran=+P .'
+let s:ctags_plain = 'ctags -R --languages=Fortran .'
+let s:ctags_noproto = 0
+
+function! s:CtagsCmd() abort
+  if exists('b:fortran_plus_ctags_cmd') || exists('g:fortran_plus_ctags_cmd')
+    return s:Opt('fortran_plus_ctags_cmd', s:ctags_plain)
+  endif
+  return s:ctags_noproto ? s:ctags_plain : s:ctags_full
+endfunction
+
+" Typed declaration with the EXTERNAL attribute, e.g.
+"   integer, external :: c_func, other_func
+"   real(8), external :: f
+" A typed external is always a function (a subroutine has no type).
+let s:types = '\%(integer\|real\|double\s*precision\|double\s*complex\|complex\|logical\|character\|type\s*(\)'
+let s:ext_decl = '\c^\s*' . s:types . '[^!]*,\s*external\>[^!]*::\s*\zs[^!]*'
+
+" Return the (lowercase) names of all functions defined or declared in
+" buffer {bufnr}.
 function! fortranplus#FunctionNames(bufnr) abort
   let names = {}
   for line in getbufline(a:bufnr, 1, '$')
     let m = matchlist(line, s:func_def)
     if !empty(m)
       let names[tolower(m[1])] = 1
+      continue
+    endif
+    let list = matchstr(line, s:ext_decl)
+    if !empty(list)
+      for item in split(list, ',')
+        let n = matchstr(item, '^\s*\zs\a\w*')
+        if !empty(n)
+          let names[tolower(n)] = 1
+        endif
+      endfor
     endif
   endfor
   return sort(keys(names))
@@ -43,7 +75,13 @@ function! fortranplus#TagFunctionNames() abort
     return []
   endtry
   for t in tags
-    if (t.kind ==# 'f' || t.kind ==# 'function') && t.filename =~ s:fortran_ext
+    if t.filename !~ s:fortran_ext
+      continue
+    endif
+    " f = function; P = prototype, i.e. a function declared in an interface
+    " block (e.g. a C function with bind(C)): keep it only if it is a function.
+    if t.kind ==# 'f' || t.kind ==# 'function'
+          \ || ((t.kind ==# 'P' || t.kind ==# 'prototype') && t.cmd =~? '\<function\>')
       let names[tolower(t.name)] = 1
     endif
   endfor
@@ -76,8 +114,13 @@ endfunction
 
 " Generate the tags file with ctags in the current directory, then refresh.
 function! fortranplus#MakeTags() abort
-  let cmd = s:Opt('fortran_plus_ctags_cmd', 'ctags -R --languages=Fortran .')
+  let cmd = s:CtagsCmd()
   let out = system(cmd)
+  if v:shell_error && cmd ==# s:ctags_full
+    let s:ctags_noproto = 1
+    let cmd = s:ctags_plain
+    let out = system(cmd)
+  endif
   if v:shell_error
     echohl ErrorMsg | echomsg 'fortran-plus: ' . cmd . ' failed: ' . out | echohl None
     return
@@ -99,7 +142,7 @@ function! fortranplus#AutoTags() abort
     return
   endif
   let dir = fnamemodify(files[0], ':p:h')
-  let cmd = s:Opt('fortran_plus_ctags_cmd', 'ctags -R --languages=Fortran .')
+  let cmd = s:CtagsCmd()
   let buf = bufnr('%')
   if exists('*job_start')
     if exists('s:job') && job_status(s:job) ==# 'run'
@@ -108,7 +151,7 @@ function! fortranplus#AutoTags() abort
     let s:job = job_start(cmd, {
           \ 'cwd': dir,
           \ 'in_io': 'null', 'out_io': 'null', 'err_io': 'null',
-          \ 'exit_cb': {j, status -> s:AfterTags(buf, status)}})
+          \ 'exit_cb': {j, status -> s:AfterTags(buf, status, cmd)}})
   else
     " No job support: run synchronously from the tags directory.
     let save_cwd = getcwd()
@@ -118,13 +161,20 @@ function! fortranplus#AutoTags() abort
     finally
       execute 'lcd' fnameescape(save_cwd)
     endtry
-    call s:AfterTags(buf, v:shell_error)
+    call s:AfterTags(buf, v:shell_error, cmd)
   endif
 endfunction
 
-function! s:AfterTags(buf, status) abort
-  if a:status == 0 && bufnr('%') == a:buf
+function! s:AfterTags(buf, status, cmd) abort
+  if bufnr('%') != a:buf
+    return
+  endif
+  if a:status == 0
     call fortranplus#Refresh()
+  elseif a:cmd ==# s:ctags_full
+    " ctags without --kinds-Fortran support: retry with the plain command.
+    let s:ctags_noproto = 1
+    call fortranplus#AutoTags()
   endif
 endfunction
 

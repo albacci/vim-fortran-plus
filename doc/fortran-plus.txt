@@ -26,6 +26,10 @@ functions and highlights every use of them in the code (not in comments or
 strings). Names come from:
   - the function definitions of the current buffer;
   - the Fortran functions listed in the tags file (see |fortran-plus-ctags|).
+Also included:
+  - typed external functions, e.g. "integer, external :: c_func" (typical
+    for C functions called without an interface);
+  - functions declared in interface blocks (e.g. C functions with bind(C)).
 
 Recognized definitions include prefixes such as: >
     pure real(8) function area(r)
@@ -40,7 +44,8 @@ The list is rebuilt when the file is written, or with |:FortranPlusRefresh|.
 
 Enabled by default. The plugin reads the tags file(s) found through the
 'tags' option with |taglist()| and keeps the entries of kind "function"
-that belong to Fortran source files (other languages are ignored).
+that belong to Fortran source files (other languages are ignored), plus the
+functions declared in interface blocks (kind "prototype").
 
 If there is no tags file, or ctags is not installed, nothing breaks: only
 the functions of the current buffer are highlighted.
@@ -71,8 +76,12 @@ g:fortran_plus_autotags     (default: 1)
     Set to 0 to update it only with |:FortranPlusTags|.
 
                                                     *g:fortran_plus_ctags_cmd*
-g:fortran_plus_ctags_cmd    (default: 'ctags -R --languages=Fortran .')
-    Command run by |:FortranPlusTags| and by the automatic update.
+g:fortran_plus_ctags_cmd
+    Command run by |:FortranPlusTags| and by the automatic update. Default:
+    'ctags -R --languages=Fortran --kinds-Fortran=+P .' (the +P option makes
+    Universal Ctags record functions declared in interface blocks); if it
+    fails, e.g. with Exuberant Ctags, 'ctags -R --languages=Fortran .' is
+    used instead.
 
 ==============================================================================
 4. COMMANDS                                           *fortran-plus-commands*
@@ -96,6 +105,9 @@ fortranPlusFunc     User-defined functions. Linked to |hl-Function| by
 ==============================================================================
 6. LIMITATIONS                                    *fortran-plus-limitations*
 
+- An untyped "external :: name" is ignored (it may be a subroutine), and
+  the old two-line form ("external f" plus "integer f") is not recognized:
+  use "integer, external :: f".
 - Highlighting is by name: a variable with the same name as a function would
   be colored too (rare in practice).
 
